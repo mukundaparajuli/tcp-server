@@ -7,50 +7,45 @@ import (
 )
 
 func main() {
-	dialer, err := net.Dial("tcp", "localhost:8000")
+	conn, err := net.Dial("tcp", "localhost:8000")
 	if err != nil {
-		fmt.Printf("Error occured while dialing the connection")
+		fmt.Println("Error while connecting:", err)
 		return
 	}
+	defer conn.Close()
 
 	done := make(chan bool)
 
-	// send msg to the server
 	go func() {
 		buffer := make([]byte, 1024)
 		for {
-			println(">")
+			fmt.Print("> ")
 			n, _ := os.Stdin.Read(buffer)
-			input := buffer[:n]
-
-			_, err := dialer.Write(input)
-			if err != nil {
-				fmt.Printf("error while writing to the server: %s", err)
-				break
+			if n == 0 {
+				continue
 			}
-
-			n, err = dialer.Read(buffer)
+			_, err := conn.Write(buffer[:n])
 			if err != nil {
-				fmt.Printf("error while reading from the server: %s", err)
-			}
-
-		}
-	}()
-
-	// listen to the server
-	go func() {
-		buffer := make([]byte, 1024)
-
-		for {
-			n, err := dialer.Read(buffer)
-			if err != nil {
-				fmt.Printf("Error while reading from the server")
+				fmt.Println("Error writing to server:", err)
 				done <- true
 				return
 			}
-
-			fmt.Println("Server says: ", string(buffer[:n]))
-
 		}
 	}()
+
+	go func() {
+		buffer := make([]byte, 1024)
+		for {
+			n, err := conn.Read(buffer)
+			if err != nil {
+				fmt.Println("Server disconnected:", err)
+				done <- true
+				return
+			}
+			fmt.Println("\nServer says:", string(buffer[:n]))
+			fmt.Print("> ")
+		}
+	}()
+
+	<-done
 }

@@ -9,64 +9,61 @@ import (
 func main() {
 	listener, err := net.Listen("tcp", "localhost:8000")
 	if err != nil {
-		fmt.Printf("Error occured while listening to the network: %s", err)
+		fmt.Println("Error listening:", err)
 		return
 	}
+	defer listener.Close()
+
+	fmt.Println("Server listening on localhost:8000")
 
 	for {
-		connection, err := listener.Accept()
+		conn, err := listener.Accept()
 		if err != nil {
-			fmt.Printf("Error occured while accepting the connection")
-			return
+			fmt.Println("Error accepting connection:", err)
+			continue
 		}
 
-		handleConnection(connection)
+		go handleConnection(conn)
 	}
 }
 
-func handleConnection(connection net.Conn) {
-	fmt.Printf("Connected to the client: %s", connection.RemoteAddr())
+func handleConnection(conn net.Conn) {
+	defer conn.Close()
+	fmt.Println("Connected to client:", conn.RemoteAddr())
 
 	done := make(chan bool)
 
-	// listen to the client
 	go func() {
 		buffer := make([]byte, 1024)
-
 		for {
-			data, err := connection.Read(buffer)
+			n, err := conn.Read(buffer)
 			if err != nil {
-				fmt.Printf("error occured while reading the connection")
-				break
+				fmt.Println("Client disconnected:", err)
+				done <- true
+				return
 			}
-
-			fmt.Printf("Received: %s", string(buffer[:data]))
-
-			connection.Write([]byte("Message received\n"))
-			done <- true
+			fmt.Println("Client says:", string(buffer[:n]))
 		}
 	}()
 
-	// send message to the client
 	go func() {
 		buffer := make([]byte, 1024)
-
 		for {
 			n, err := os.Stdin.Read(buffer)
 			if err != nil {
-				fmt.Printf("Error while sending msg to the client")
-				break
+				fmt.Println("Error reading stdin:", err)
+				done <- true
+				return
 			}
-
-			_, err = connection.Write(buffer[:n])
+			_, err = conn.Write(buffer[:n])
 			if err != nil {
-				fmt.Printf("Error while sending msg to the client")
+				fmt.Println("Error sending to client:", err)
+				done <- true
+				return
 			}
-
-			done <- true
 		}
 	}()
 
 	<-done
-
+	fmt.Println("Connection closed for client:", conn.RemoteAddr())
 }
